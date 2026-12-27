@@ -3,7 +3,7 @@ name = "k8s-log-investigator"
 version = "0.1.0"
 description = ""
 authors = [
-    {name = "Your Name", email = "your@email.com"},
+    {name = "<YOUR_NAME>", email = "<YOUR_EMAIL>"},
 ]
 
 
