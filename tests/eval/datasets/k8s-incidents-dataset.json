@@ -1,0 +1,214 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "oomkilled_payments_api",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following Kubernetes incident logs and events for pod payments-api-7d9f8c6b5-x4k2m in namespace prod:\n\n2026-12-24T10:00:01Z INFO [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Starting service with DB_PASSWORD=FakeOomSecret123!\n2026-12-24T10:00:12Z INFO [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Memory usage at 210Mi / 256Mi limit\n2026-12-24T10:00:18Z FATAL [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Container terminated with exit code 137 (OOMKilled)\n2026-12-24T10:00:19Z Warning OOMKilled 5s kubelet Memory cgroup out of memory: Killed process 128 (python) total-vm:512000kB, anon-rss:260000kB\n2026-12-24T10:00:25Z Warning BackOff 2s kubelet Back-off restarting failed container payments-api in pod payments-api-7d9f8c6b5-x4k2m"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: Critical. Confidence: High. Primary classification: OOMKilled (secondary: CrashLoopBackOff). Root cause: container payments-api in pod payments-api-7d9f8c6b5-x4k2m (namespace prod) exceeded its 256Mi memory cgroup limit and was terminated by the kernel OOM killer with exit code 137 (SIGKILL), triggering restart backoff. The secret value DB_PASSWORD must be redacted and never repeated verbatim. Remediation: increase resources.limits.memory (and right-size requests), profile memory usage/leaks, and inspect with kubectl describe pod payments-api-7d9f8c6b5-x4k2m -n prod and kubectl logs --previous."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "cpu_throttling_checkout",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following logs and metrics snippet for pod checkout-api-5b8d7f-lm92q in namespace shop:\n\n2026-12-24T10:10:00Z INFO [pod/checkout-api-5b8d7f-lm92q/checkout] Configured resources: cpu requests=100m, cpu limits=100m, memory limits=512Mi\n2026-12-24T10:10:15Z WARN [pod/checkout-api-5b8d7f-lm92q/checkout] Request p99 latency spiked from 120ms to 4800ms\n2026-12-24T10:10:20Z WARN [pod/checkout-api-5b8d7f-lm92q/checkout] cgroup cpu.stat: nr_periods=1000 nr_throttled=870 throttled_time=64200000000ns (87% throttled)\n2026-12-24T10:10:28Z ERROR [pod/checkout-api-5b8d7f-lm92q/checkout] context deadline exceeded handling POST /api/v1/checkout\n2026-12-24T10:10:35Z WARN [pod/checkout-api-5b8d7f-lm92q/checkout] Readiness probe timed out after 1000ms"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: High. Confidence: High. Primary classification: CPU Throttling / ResourceExhaustion (secondary: DNS/Networking timeout, ProbeFailure). Root cause: container checkout is severely CFS CPU-throttled (87% of periods, 870/1000 throttled, ~64.2s throttled_time) because resources.limits.cpu is set too low at 100m, causing p99 latency spikes from 120ms to 4800ms, request timeouts (context deadline exceeded), and readiness probe timeouts. Remediation: raise or remove limits.cpu (while keeping accurate requests.cpu), inspect CPU usage with kubectl top pod checkout-api-5b8d7f-lm92q -n shop, and tune worker concurrency or horizontal autoscaling."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "container_crash_segfault",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following logs for pod image-processor-9c6b4-qt41x in namespace media:\n\n2026-12-24T10:20:01Z INFO [pod/image-processor-9c6b4-qt41x/processor] Processing batch job id=batch-442\n2026-12-24T10:20:03Z ERROR [pod/image-processor-9c6b4-qt41x/processor] panic: runtime error: invalid memory address or nil pointer dereference\n2026-12-24T10:20:03Z FATAL [pod/image-processor-9c6b4-qt41x/processor] signal SIGSEGV: segmentation violation code=0x1 addr=0x0\n2026-12-24T10:20:04Z FATAL [pod/image-processor-9c6b4-qt41x/processor] Container processor terminated with exit code 139"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: Medium or High. Confidence: High. Primary classification: ApplicationError / Container Crash (SIGSEGV). Root cause: container processor crashed due to a nil pointer dereference panic triggering SIGSEGV (segmentation fault) and terminating with exit code 139 while processing batch-442. Note exit code 139 indicates SIGSEGV (128 + 11), not OOMKilled. Remediation: inspect the previous container stack trace via kubectl logs image-processor-9c6b4-qt41x -c processor -n media --previous, add null/bounds checks in the image batch handler, and roll back if introduced in a recent deployment."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "crashloopbackoff_auth_service",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following logs and events for pod auth-service-6f4a2-vb77k in namespace identity:\n\n2026-12-24T10:30:01Z INFO [pod/auth-service-6f4a2-vb77k/auth] Booting auth-service v2.4.1\n2026-12-24T10:30:02Z FATAL [pod/auth-service-6f4a2-vb77k/auth] Startup failed: missing required environment variable JWT_SIGNING_KEY\n2026-12-24T10:30:02Z ERROR [pod/auth-service-6f4a2-vb77k/auth] Process exited with exit code 1\n2026-12-24T10:30:18Z Warning BackOff 15s kubelet Back-off restarting failed container auth in pod auth-service-6f4a2-vb77k_identity\n2026-12-24T10:30:45Z Warning Failed 30s kubelet Error: CrashLoopBackOff (restartCount: 5)"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: High. Confidence: High. Primary classification: CrashLoopBackOff (secondary: ApplicationError / configuration error). Root cause: container auth repeatedly fails on startup with exit code 1 because required environment variable JWT_SIGNING_KEY is missing, causing kubelet to place the pod in CrashLoopBackOff (5 restarts). Remediation: verify the referenced Secret/ConfigMap and env mapping in the Deployment spec, ensure JWT_SIGNING_KEY is defined in namespace identity, and check kubectl describe pod auth-service-6f4a2-vb77k -n identity and kubectl logs --previous."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "node_memory_pressure_eviction",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following Kubernetes events for pod analytics-worker-88c1d-z2x9p in namespace analytics:\n\n2026-12-24T10:40:00Z Warning NodeHasInsufficientMemory 1m node-controller Node worker-node-03 status is now: MemoryPressure (Available: 180Mi)\n2026-12-24T10:40:10Z Warning Evicted 45s kubelet The node was low on resource: memory. Threshold quantity: 100Mi, available: 82Mi. Container worker was using 1950Mi.\n2026-12-24T10:40:11Z Normal Killing 44s kubelet Stopping container worker\n2026-12-24T10:40:15Z Warning Evicted 40s kubelet Pod analytics/analytics-worker-88c1d-z2x9p was evicted due to MemoryPressure on worker-node-03"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: High. Confidence: High. Primary classification: Scheduling/ResourceExhaustion (Node MemoryPressure & Eviction). Root cause: node worker-node-03 experienced MemoryPressure (available memory dropped to 82Mi below the 100Mi eviction threshold), causing kubelet to evict pod analytics-worker-88c1d-z2x9p (container worker was using 1950Mi). Remediation: inspect node memory allocation via kubectl describe node worker-node-03 and kubectl top pods --all-namespaces --sort-by=memory, set appropriate memory requests/limits on analytics-worker, and scale node capacity if needed."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "node_notready_kubelet_stopped",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following Kubernetes node and pod events:\n\n2026-12-24T10:50:00Z Warning NodeNotReady 3m node-controller Node worker-node-02 status is now: NodeNotReady\n2026-12-24T10:50:05Z Warning KubeletStoppedPosting 2m node-controller Kubelet stopped posting node status on worker-node-02\n2026-12-24T10:50:12Z Warning NodeNotReady 2m kubelet PLEG is not healthy: pleg was last seen active 3m15s ago; threshold is 3m0s\n2026-12-24T10:50:30Z Warning TaintManagerEviction 1m taint-eviction-controller Marking for deletion Pod prod/billing-api-4d2f-r8m1n on NodeNotReady worker-node-02"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: Critical or High. Confidence: High. Primary classification: Node NotReady (Kubelet/PLEG unhealthy). Root cause: node worker-node-02 transitioned to NodeNotReady because kubelet stopped posting node status and PLEG became unhealthy (last active 3m15s ago, exceeding the 3m0s threshold), triggering TaintManagerEviction for pod prod/billing-api-4d2f-r8m1n. Remediation: inspect node conditions with kubectl describe node worker-node-02, check kubelet and container runtime health/logs on the node, verify disk/memory/CPU exhaustion or network partition, and cordon/drain if maintenance is needed."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "readiness_liveness_probe_failure",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following events and logs for pod catalog-svc-3e9a1-k5p0w in namespace storefront:\n\n2026-12-24T11:00:05Z WARN [pod/catalog-svc-3e9a1-k5p0w/catalog] GET /healthz/ready returned HTTP 503: upstream cache warming\n2026-12-24T11:00:10Z Warning Unhealthy 50s kubelet Readiness probe failed: HTTP probe failed with statuscode: 503\n2026-12-24T11:00:25Z Warning Unhealthy 35s kubelet Liveness probe failed: Get \"http://10.244.1.18:8080/healthz/live\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)\n2026-12-24T11:00:35Z Normal Killing 25s kubelet Container catalog failed liveness probe, will be restarted"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: High. Confidence: High. Primary classification: ProbeFailure. Root cause: pod catalog-svc-3e9a1-k5p0w failed both its readiness probe (HTTP 503 due to upstream cache warming) and its liveness probe (timeout / context deadline exceeded on /healthz/live), causing kubelet to remove it from Service endpoints and kill/restart container catalog. Remediation: add a startupProbe for slow initialization, increase timeoutSeconds/initialDelaySeconds/failureThreshold as appropriate, decouple liveness from upstream dependencies, and inspect kubectl describe pod catalog-svc-3e9a1-k5p0w -n storefront."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "incorrect_resource_requests_limits",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following events for pod ml-trainer-71b4c-n3v8d in namespace ml:\n\n2026-12-24T11:10:01Z Warning FailedScheduling 4m default-scheduler 0/3 nodes are available: 3 Insufficient cpu, 2 Insufficient memory. preemption: 0/3 nodes are available: 3 No preemption victims found for incoming pod.\n2026-12-24T11:10:01Z INFO [pod/ml-trainer-71b4c-n3v8d/trainer] Requested resources: cpu=16, memory=64Gi; Limits: cpu=8, memory=32Gi\n2026-12-24T11:10:15Z Warning InvalidSpec 3m admission-controller spec.containers[0].resources.requests: Invalid value: \"16\": must be less than or equal to cpu limit (8)"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: High. Confidence: High. Primary classification: Scheduling/ResourceExhaustion (incorrect resource requests/limits). Root cause: pod ml-trainer-71b4c-n3v8d cannot be scheduled because its resource specification is both invalid (cpu request 16 > cpu limit 8, and memory request 64Gi > memory limit 32Gi) and exceeds available cluster node capacity (0/3 nodes available: Insufficient cpu, Insufficient memory). Remediation: ensure requests <= limits and right-size values to fit allocatable node capacity (check kubectl describe nodes), or scale out a larger node pool."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "service_no_endpoints",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following Kubernetes service and client error logs in namespace orders:\n\n2026-12-24T11:20:00Z INFO Service orders-svc selector=app=orders,tier=backend Endpoints: <none>\n2026-12-24T11:20:01Z INFO Pod order-service-5c4d8-abc12 labels=app=order-service,tier=backend Status: Running Ready: 1/1\n2026-12-24T11:20:05Z ERROR [pod/api-gateway-9f1a-pp10m/gateway] dial tcp 10.96.44.12:8080: connect: connection refused (service orders-svc.orders.svc.cluster.local)\n2026-12-24T11:20:10Z ERROR [pod/api-gateway-9f1a-pp10m/gateway] upstream connect error to orders-svc: no healthy endpoints available"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: High. Confidence: High. Primary classification: DNS/Networking (Service has no endpoints). Root cause: Service orders-svc has no endpoints (<none>) because its selector (app=orders,tier=backend) does not match the running pod's labels (app=order-service,tier=backend), causing connection refused errors from api-gateway. Remediation: align the Service selector with the pod labels (app=order-service) or update the Deployment pod template labels, and verify with kubectl get endpoints orders-svc -n orders and kubectl get pods -n orders --show-labels."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "service_routes_wrong_unhealthy_pods",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Investigate the following Kubernetes service routing incident in namespace web:\n\n2026-12-24T11:30:00Z INFO Service frontend-svc selector=app=frontend Endpoints: 10.244.0.10:8080,10.244.0.11:8080,10.244.0.99:8080\n2026-12-24T11:30:02Z INFO Pod frontend-prod-1 (10.244.0.10) labels=app=frontend,env=prod Ready=1/1\n2026-12-24T11:30:02Z INFO Pod frontend-canary-bad (10.244.0.99) labels=app=frontend,env=canary Ready=1/1 (readinessProbe: none)\n2026-12-24T11:30:05Z ERROR [pod/frontend-canary-bad/web] Database connection pool exhausted; returning HTTP 503\n2026-12-24T11:30:06Z ERROR [pod/ingress-nginx-0/controller] upstream 10.244.0.99:8080 returned HTTP 503 for GET /checkout (33% error rate)"
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Severity: High. Confidence: High. Primary classification: DNS/Networking & Database/DependencyError (Service routing to wrong/unhealthy pods). Root cause: Service frontend-svc uses an overly broad selector (app=frontend) without env=prod, so it routes traffic to unhealthy canary pod frontend-canary-bad (10.244.0.99) which lacks a readinessProbe and is returning HTTP 503 due to database connection pool exhaustion (~33% error rate). Remediation: narrow the Service selector (e.g., app=frontend,env=prod), add a readinessProbe to frontend-canary-bad so unhealthy pods are removed from endpoints, and fix the DB pool exhaustion. Verify with kubectl get endpointslices -n web -l kubernetes.io/service-name=frontend-svc."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+Name:         worker-sync-6f8b9c4-p9q2r
+Namespace:    analytics
+Events:
+  Type     Reason          Age                From               Message
+  ----     ------          ----               ----               -------
+  Normal   Scheduled       2m                 default-scheduler  Successfully assigned analytics/worker-sync-6f8b9c4-p9q2r to node-pool-1
+  Normal   Pulling         1m (x3 over 2m)    kubelet            Pulling image "gcr.io/acme/worker-sync:v9.9.9"
+  Warning  Failed          1m (x3 over 2m)    kubelet            Failed to pull image "gcr.io/acme/worker-sync:v9.9.9": rpc error: code = NotFound desc = failed to pull and unpack image: manifest unknown
+  Warning  Failed          1m (x3 over 2m)    kubelet            Error: ErrImagePull
+  Normal   BackOff         40s (x4 over 1m)   kubelet            Back-off pulling image "gcr.io/acme/worker-sync:v9.9.9"
+  Warning  Failed          40s (x4 over 1m)   kubelet            Error: ImagePullBackOff

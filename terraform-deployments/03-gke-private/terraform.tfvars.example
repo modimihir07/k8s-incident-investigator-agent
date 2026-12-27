@@ -1,0 +1,17 @@
+project_id             = "k8s-investigation-agent"
+region                 = "us-east1"
+cluster_name           = "k8s-agent-private-gke"
+vpc_name               = "k8s-gke-private-vpc"
+subnet_name            = "k8s-gke-nodes-subnet"
+nodes_cidr             = "10.20.0.0/20"
+pods_cidr              = "10.24.0.0/14"
+services_cidr          = "10.28.0.0/20"
+master_ipv4_cidr_block = "172.16.0.0/28"
+k8s_namespace          = "default"
+k8s_service_account    = "k8s-agent-ksa"
+master_authorized_cidrs = [
+  {
+    cidr_block   = "203.0.113.10/32" # Replace with your public IP / VPN CIDR
+    display_name = "admin-workstation"
+  }
+]

@@ -1,0 +1,12 @@
+project_id            = "k8s-investigation-agent"
+region                = "us-east1"
+service_name          = "k8s-investigator"
+vpc_name              = "k8s-agent-prod-vpc"
+subnet_name           = "k8s-agent-egress-subnet"
+subnet_cidr           = "10.10.1.0/24"
+nat_router_name       = "k8s-agent-nat-router"
+nat_name              = "k8s-agent-nat"
+image_uri             = "us-east1-docker.pkg.dev/k8s-investigation-agent/k8s-agent-images/k8s-investigator:latest"
+allowed_cidrs         = "" # Example private mode: "203.0.113.10/32,10.10.0.0/16"
+allow_unauthenticated = true # Prompt 3: public access (set false to require IAM auth)
+vpc_egress_mode       = "ALL_TRAFFIC"

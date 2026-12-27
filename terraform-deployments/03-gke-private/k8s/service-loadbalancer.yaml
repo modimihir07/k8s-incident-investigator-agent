@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-log-investigator-lb
+  namespace: default
+  labels:
+    app: k8s-log-investigator
+spec:
+  type: LoadBalancer
+  selector:
+    app: k8s-log-investigator
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+  # Optional IP allowlisting directly on the LoadBalancer:
+  # Uncomment and replace with your office/VPN CIDR(s) to restrict access.
+  # loadBalancerSourceRanges:
+  #   - 203.0.113.10/32

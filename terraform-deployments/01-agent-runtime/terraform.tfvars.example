@@ -1,0 +1,9 @@
+project_id          = "k8s-investigation-agent"
+project_name        = "k8s-log-investigator"
+region              = "us-east1"
+model_location      = "global"
+cpu                 = "1"
+memory              = "4Gi"
+min_instances       = 0
+max_instances       = 10
+enable_gke_readonly = false

@@ -1,0 +1,6 @@
+{"timestamp":"2026-12-19T11:00:01Z","level":"INFO","namespace":"checkout","pod":"order-service-5c4d8-abc12","container":"order-api","msg":"Listening on :8080"}
+{"timestamp":"2026-12-19T11:00:15Z","level":"WARN","namespace":"checkout","pod":"order-service-5c4d8-abc12","container":"order-api","msg":"Retrying lookup for inventory-svc.inventory.svc.cluster.local"}
+{"timestamp":"2026-12-19T11:00:20Z","level":"ERROR","namespace":"checkout","pod":"order-service-5c4d8-abc12","container":"order-api","msg":"dial tcp: lookup inventory-svc.inventory.svc.cluster.local: no such host"}
+{"timestamp":"2026-12-19T11:00:25Z","level":"ERROR","namespace":"checkout","pod":"order-service-5c4d8-abc12","container":"order-api","msg":"dial tcp: lookup inventory-svc.inventory.svc.cluster.local: no such host"}
+{"timestamp":"2026-12-19T11:00:31Z","level":"WARN","namespace":"checkout","pod":"order-service-5c4d8-abc12","container":"order-api","msg":"Readiness probe failed: HTTP probe failed with statuscode: 503"}
+{"timestamp":"2026-12-19T11:00:41Z","level":"ERROR","namespace":"checkout","pod":"order-service-5c4d8-abc12","container":"order-api","msg":"Liveness probe failed: Get http://10.244.1.18:8080/healthz: context deadline exceeded"}

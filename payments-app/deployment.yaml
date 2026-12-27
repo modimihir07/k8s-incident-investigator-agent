@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-app
+  namespace: default
+  labels:
+    app: payments-app
+  annotations:
+    kubernetes.io/change-cause: "Deploy payments-app with low memory limit (64Mi) to demonstrate OOMKilled"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payments-app
+  template:
+    metadata:
+      labels:
+        app: payments-app
+    spec:
+      containers:
+        - name: payments-api
+          image: python:3.12-alpine
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import time
+              print("2026-12-24T00:00:00Z INFO [payments-api] Starting payments-app service on port 8080", flush=True)
+              time.sleep(2)
+              print("2026-12-24T00:00:02Z INFO [payments-api] Loading payment rules cache into memory...", flush=True)
+              chunks = []
+              for i in range(1, 100):
+                  if i % 8 == 0:
+                      print(f"2026-12-24T00:00:{min(i, 59):02d}Z INFO [payments-api] Memory cache allocated: {i}MiB", flush=True)
+                  # Allocate and touch pages so Linux commits RSS against the 64Mi cgroup limit.
+                  chunks.append(bytearray(b"x") * (1024 * 1024))
+                  time.sleep(0.15)
+              print("2026-12-24T00:00:59Z INFO [payments-api] Ready", flush=True)
+              time.sleep(3600)
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "64Mi"

@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-log-investigator
+  namespace: default
+  labels:
+    app: k8s-log-investigator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: k8s-log-investigator
+  template:
+    metadata:
+      labels:
+        app: k8s-log-investigator
+    spec:
+      serviceAccountName: k8s-agent-ksa
+      containers:
+        - name: agent
+          image: us-east1-docker.pkg.dev/k8s-investigation-agent/k8s-agent-images/k8s-investigator:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: GOOGLE_GENAI_USE_ENTERPRISE
+              value: "true"
+            - name: GOOGLE_CLOUD_PROJECT
+              value: "k8s-investigation-agent"
+            - name: GOOGLE_CLOUD_LOCATION
+              value: "global"
+            # Empty = public; set comma-separated CIDRs to restrict access at app layer.
+            - name: ALLOWED_CIDRS
+              value: ""
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /list-apps
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /list-apps
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 20
