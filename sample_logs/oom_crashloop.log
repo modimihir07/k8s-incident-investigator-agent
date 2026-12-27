@@ -1,0 +1,8 @@
+2026-12-19T10:12:01.102Z INFO [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] namespace=prod Starting payments-api v2.14.0
+2026-12-19T10:12:02.441Z INFO [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Connected to postgres://app_user:SuperSecretPass99@postgres.prod.svc.cluster.local:5432/payments
+2026-12-19T10:12:10.015Z INFO [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Loaded batch reconciliation job: 250000 records
+2026-12-19T10:12:18.882Z WARN [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Memory usage at 92% of cgroup limit (471Mi / 512Mi)
+2026-12-19T10:12:20.304Z ERROR [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwb2Qtc2EifQ.fakeSignature12345 failed to flush metrics
+2026-12-19T10:12:21.911Z FATAL [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Out of memory: Killed process 42 (payments-api) total-vm:1048576kB, anon-rss:520192kB
+2026-12-19T10:12:22.005Z ERROR [pod/payments-api-7d9f8c6b5-x4k2m/payments-api] Container payments-api terminated with exit code 137 (OOMKilled)
+Warning  BackOff  10s (x4 over 2m)  kubelet  Back-off restarting failed container payments-api in pod payments-api-7d9f8c6b5-x4k2m_prod (CrashLoopBackOff)
