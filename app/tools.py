@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 from pathlib import Path
 import re
 import subprocess
-from typing import Any
+from typing import Any, Iterator
 
 from app.log_analyzer import (
     analyze_log_text,
@@ -32,6 +34,41 @@ VALID_OUTPUT_FORMATS = {"detailed", "json"}
 # Strict Kubernetes DNS subdomain / label validation (rejects leading '-', spaces, metacharacters).
 _K8S_POD_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$")
 _K8S_LABEL_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
+# Strict SPIFFE ID format: spiffe://<trust-domain>/<path> (no whitespace, control chars, or quotes).
+_SPIFFE_ID_RE = re.compile(r"^spiffe://[A-Za-z0-9._-]+(/[A-Za-z0-9._:/@-]+)+$")
+
+# Thread/async-safe Kubernetes user impersonation context set by the MCP server
+# after verifying an incoming agent's SPIFFE ID. Empty string = no impersonation.
+_IMPERSONATE_USER: ContextVar[str] = ContextVar("impersonate_user", default="")
+
+
+def validate_spiffe_id(spiffe_id: str) -> str | None:
+    """Return normalized SPIFFE ID if valid, otherwise None."""
+    candidate = (spiffe_id or "").strip()
+    if not candidate or len(candidate) > 512 or not _SPIFFE_ID_RE.match(candidate):
+        return None
+    return candidate
+
+
+@contextmanager
+def impersonate_spiffe_user(spiffe_id: str) -> Iterator[None]:
+    """Temporarily attach `--as=<spiffe_id>` to kubectl calls in this context."""
+    validated = validate_spiffe_id(spiffe_id)
+    if validated is None:
+        raise ValueError(f"Invalid SPIFFE ID: {spiffe_id!r}")
+    token = _IMPERSONATE_USER.set(validated)
+    try:
+        yield
+    finally:
+        _IMPERSONATE_USER.reset(token)
+
+
+def _apply_impersonation(cmd: list[str]) -> list[str]:
+    """Append `--as=<spiffe_id>` when running under a verified SPIFFE context."""
+    user = _IMPERSONATE_USER.get()
+    if user:
+        return [*cmd, f"--as={user}"]
+    return cmd
 
 
 def _validate_output_format(output_format: str) -> str | None:
@@ -565,6 +602,7 @@ def get_pod_logs(
             f"--limit-bytes={MAX_FILE_BYTES}",
         ]
     )
+    cmd = _apply_impersonation(cmd)
 
     try:
         proc = subprocess.run(
@@ -726,6 +764,7 @@ def get_pod_events(
             "json",
         ]
     )
+    cmd = _apply_impersonation(cmd)
 
     try:
         proc = subprocess.run(
@@ -1035,6 +1074,8 @@ def get_deployment_history(
     if ns:
         history_cmd.extend(["-n", ns])
         rs_cmd.extend(["-n", ns])
+    history_cmd = _apply_impersonation(history_cmd)
+    rs_cmd = _apply_impersonation(rs_cmd)
 
     try:
         hist_proc = subprocess.run(
@@ -1237,6 +1278,7 @@ def get_nodes_info(
     if node:
         cmd.append(node)
     cmd.extend(["-o", "json"])
+    cmd = _apply_impersonation(cmd)
 
     try:
         proc = subprocess.run(

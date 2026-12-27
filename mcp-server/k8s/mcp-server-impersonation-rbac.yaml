@@ -1,0 +1,87 @@
+# Day 7: SPIFFE Agent Identity + Kubernetes User Impersonation RBAC
+#
+# Production hardening notes:
+# 1. Replace any public LoadBalancer exposure for mcp-server with an Internal
+#    LoadBalancer + Private Service Connect (PSC) network attachment.
+# 2. This manifest removes direct cluster read permissions from the shared MCP
+#    ServiceAccount (k8s-mcp-server-ksa) so it can ONLY impersonate verified
+#    agent SPIFFE IDs. Kubernetes audit logs then record the agent's unique
+#    SPIFFE ID instead of the shared service account.
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-mcp-server-ksa
+  namespace: default
+---
+# Step 1: Grant ONLY the `impersonate` verb on `users` to the MCP server SA.
+# It can no longer read pods, logs, events, nodes, or deployments as itself.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-mcp-impersonator
+rules:
+  - apiGroups: [""]
+    resources: ["users"]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-mcp-impersonator-binding
+subjects:
+  - kind: ServiceAccount
+    name: k8s-mcp-server-ksa
+    namespace: default
+roleRef:
+  kind: ClusterRole
+  name: k8s-mcp-impersonator
+  apiGroup: rbac.authorization.k8s.io
+---
+# Step 2: Bind strictly read-only permissions directly to the agent's SPIFFE ID.
+# Replace <YOUR_AGENT_SPIFFE_ID> with the exact effective_identity assigned by
+# Google Cloud Agent Runtime when deployed with --agent-identity.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-agent-spiffe-readonly
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-agent-spiffe-readonly-binding
+subjects:
+  - kind: User
+    name: "<YOUR_AGENT_SPIFFE_ID>"
+    # Example format:
+    # spiffe://agents.global.proj-<PROJECT_NUMBER>.system.id.goog/resources/aiplatform/projects/<PROJECT_NUMBER>/locations/us-east1/reasoningEngines/<ENGINE_ID>
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: k8s-agent-spiffe-readonly
+  apiGroup: rbac.authorization.k8s.io
+---
+# Step 3 (Production Networking): Internal LoadBalancer annotation for GKE + PSC.
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-mcp-server-internal
+  namespace: default
+  annotations:
+    networking.gke.io/load-balancer-type: "Internal"
+spec:
+  type: LoadBalancer
+  selector:
+    app: k8s-mcp-server
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8090
+      targetPort: 8090

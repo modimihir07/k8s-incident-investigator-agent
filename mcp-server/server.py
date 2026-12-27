@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,7 +31,11 @@ from app.tools import (  # noqa: E402
     get_nodes_info,
     get_pod_events,
     get_pod_logs,
+    impersonate_spiffe_user,
+    validate_spiffe_id,
 )
+
+SPIFFE_HEADER = "X-Agent-SPIFFE-ID"
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "k8s-readonly-mcp-server"
@@ -119,7 +124,36 @@ TOOL_REGISTRY: dict[str, tuple[Callable[..., dict[str, Any]], dict[str, Any]]] =
 }
 
 
-def handle_mcp_request(payload: Any) -> dict[str, Any]:
+def verify_spiffe_identity(raw_spiffe_id: str) -> tuple[str | None, int, str]:
+    """Validate and authorize an incoming agent SPIFFE ID.
+
+    Returns (verified_id, http_status, error_message). When MCP_REQUIRE_SPIFFE
+    is false and no header is sent, returns (None, 200, "") for local testing.
+    """
+    require_spiffe = os.getenv("MCP_REQUIRE_SPIFFE", "").strip().lower() in ("true", "1", "yes")
+    allowed_raw = os.getenv("MCP_ALLOWED_SPIFFE_IDS", "").strip()
+    allowed_ids = {item.strip() for item in allowed_raw.split(",") if item.strip()}
+
+    candidate = (raw_spiffe_id or "").strip()
+    if not candidate:
+        if require_spiffe:
+            return None, 401, f"Missing required {SPIFFE_HEADER} header."
+        return None, 200, ""
+
+    validated = validate_spiffe_id(candidate)
+    if validated is None:
+        return None, 401, f"Invalid SPIFFE ID format in {SPIFFE_HEADER} header."
+
+    if allowed_ids and validated not in allowed_ids:
+        return None, 403, f"SPIFFE ID is not authorized by MCP_ALLOWED_SPIFFE_IDS: {validated}"
+
+    return validated, 200, ""
+
+
+def handle_mcp_request(
+    payload: Any,
+    impersonate_spiffe_id: str | None = None,
+) -> dict[str, Any]:
     """Process a single MCP JSON-RPC 2.0 request and return a JSON-RPC response dict."""
     if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
         return {
@@ -168,7 +202,17 @@ def handle_mcp_request(payload: Any) -> dict[str, Any]:
 
         func, _ = TOOL_REGISTRY[tool_name]
         try:
-            result = func(**arguments)
+            if impersonate_spiffe_id:
+                with impersonate_spiffe_user(impersonate_spiffe_id):
+                    result = func(**arguments)
+            else:
+                result = func(**arguments)
+        except ValueError as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": f"Invalid SPIFFE impersonation identity: {exc}"},
+            }
         except TypeError as exc:
             return {
                 "jsonrpc": "2.0",
@@ -225,7 +269,21 @@ class _McpHandler(BaseHTTPRequestHandler):
                 },
             )
             return
-        response = handle_mcp_request(payload)
+        verified_spiffe, auth_status, auth_error = verify_spiffe_identity(
+            self.headers.get(SPIFFE_HEADER, "")
+        )
+        if auth_status != 200:
+            self._send_json(
+                auth_status,
+                {
+                    "jsonrpc": "2.0",
+                    "id": payload.get("id") if isinstance(payload, dict) else None,
+                    "error": {"code": -32001, "message": auth_error},
+                },
+            )
+            return
+
+        response = handle_mcp_request(payload, impersonate_spiffe_id=verified_spiffe)
         self._send_json(200, response)
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002

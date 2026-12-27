@@ -15,6 +15,14 @@ import urllib.request
 from typing import Any
 
 
+def resolve_agent_spiffe_id() -> str:
+    """Return this agent's configured SPIFFE ID, if present."""
+    return (
+        os.getenv("AGENT_SPIFFE_ID", "").strip()
+        or os.getenv("SPIFFE_ID", "").strip()
+    )
+
+
 def call_mcp_tool(
     server_url: str,
     tool_name: str,
@@ -35,6 +43,9 @@ def call_mcp_tool(
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
+    spiffe_id = resolve_agent_spiffe_id()
+    if spiffe_id:
+        headers["X-Agent-SPIFFE-ID"] = spiffe_id
     bearer = os.getenv("K8S_MCP_BEARER_TOKEN", "").strip()
     if bearer:
         headers["Authorization"] = f"Bearer {bearer}"
