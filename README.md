@@ -2,7 +2,7 @@
 
 A strictly read-only Kubernetes log and incident investigation agent built with Python and Google ADK (`google-adk`), scaffolded using `agents-cli`. It inspects live cluster state through validated, read-only `kubectl` commands (locally or over a remote Kubernetes MCP server with SPIFFE Agent Identity and Kubernetes user impersonation), enforces least-privilege tool governance via Agent Gateway, remembers past incidents across sessions via Memory Bank, and produces structured, evidence-backed Root Cause Analysis (RCA) reports in a terminal-aligned table or JSON format.
 
-Built as hands-on practice following Abhishek Veeramalla's free AI Agents course (Days 1 to 10 complete).
+Built as hands-on practice following [Abhishek Veeramalla's AI Agents Zero to Hero](https://github.com/iam-veeramalla/ai-agents-zero-to-hero) course (Days 1 to 10 complete).
 
 ## Capabilities
 
@@ -61,8 +61,15 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
 │       ├── reasoning_engine_adapter.py
 │       └── services.py
 ├── docs/
-│   └── governance/
-│       └── AGENT_GOVERNANCE.md    # Day 9 ownership, policy, memory, eval, telemetry doc
+│   ├── COURSE_RECAP.md            # Complete Day 1-10 Four Pillars recap
+│   ├── governance/
+│   │   └── AGENT_GOVERNANCE.md    # Day 9 ownership, policy, memory, eval, telemetry doc
+│   └── guides/
+│       ├── day-05-deployment-terraform.md
+│       ├── day-06-mcp-and-memory-bank.md
+│       ├── day-07-spiffe-agent-identity.md
+│       ├── day-08-agent-gateway.md
+│       └── day-09-observability-and-governance.md
 ├── mcp-server/                    # Standalone read-only Kubernetes MCP server (Days 6-8)
 │   ├── server.py                  # HTTP JSON-RPC 2.0 server (SPIFFE + Gateway enforcement)
 │   ├── Dockerfile                 # Non-root container image with kubectl
@@ -72,23 +79,17 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
 │   └── README.md
 ├── payments-app/                  # OOMKilled demo Deployment (64Mi limit), Service, README
 ├── sample_logs/                   # Static logs for unit testing (OOM, JSONL DNS/probe, ImagePull)
-├── terraform-deployments/         # Reference IaC and full guides for Lectures 5-8
+├── terraform-deployments/         # Reference IaC for Lectures 5-9
 │   ├── 01-agent-runtime/          # Managed Agent Runtime (Reasoning Engine) + Agent Identity
 │   ├── 02-cloud-run-vpc/          # Cloud Run v2 + custom VPC + Cloud NAT + public toggle
 │   ├── 03-gke-private/            # Private GKE + Workload Identity + K8s manifests
-│   ├── 04-day6-mcp-and-memory-bank/
-│   │   └── explanation.md         # Complete Day 6 guide with Memory Bank walkthrough
 │   ├── 05-day7-spiffe-agent-identity/
-│   │   ├── iam-spiffe.tf          # Minimal prod IAM (expressUser + logWriter + metricWriter)
-│   │   └── explanation.md         # Complete Day 7 guide with before/after audit log example
+│   │   └── iam-spiffe.tf          # Minimal prod IAM (expressUser + logWriter + metricWriter)
 │   ├── 06-day8-agent-gateway/
 │   │   ├── gateway.tf             # k8s-investigator-gateway Terraform reference
-│   │   ├── gateway-policy.yaml    # Least-privilege SPIFFE allow/deny policy
-│   │   └── explanation.md         # Complete Day 8 guide with before/after governance example
-│   ├── 07-day9-observability/
-│   │   ├── observability.tf       # GCS prompt store + p99 budget alert policy
-│   │   └── explanation.md         # Complete Day 9 guide with trace & governance walkthrough
-│   └── explanation.md             # Lecture 5 architecture, IAM, and run/destroy guide
+│   │   └── gateway-policy.yaml    # Least-privilege SPIFFE allow/deny policy
+│   └── 07-day9-observability/
+│       └── observability.tf       # GCS prompt store + p99 budget alert policy
 ├── deployment/terraform/          # CLI-scaffolded Terraform for agent_runtime
 ├── tests/
 │   ├── unit/                      # Unit tests (kubectl, redaction, MCP, Memory, SPIFFE, Gateway)
@@ -169,11 +170,11 @@ agents-cli eval run \
 ## Documentation and Deployment Guides
 
 - [Complete Course Recap (Days 1 to 10)](docs/COURSE_RECAP.md): end-to-end Four Pillars architecture, day-by-day summary, and final project scorecard.
-- [Lecture 5 Terraform Guide](terraform-deployments/explanation.md): covers `01-agent-runtime/`, `02-cloud-run-vpc/`, and `03-gke-private/` with full IAM breakdowns, run commands, and cleanup steps.
-- [Lecture 6 MCP and Memory Bank Guide](terraform-deployments/04-day6-mcp-and-memory-bank/explanation.md): covers remote Kubernetes MCP server setup, real-life Day 1 to Day 2 Memory Bank walkthrough, `memory_config.py`, and security hardening.
-- [Lecture 7 SPIFFE Identity and Impersonation Guide](terraform-deployments/05-day7-spiffe-agent-identity/explanation.md): covers SPIFFE IDs, before/after GKE audit logs, Internal LB + PSC production architecture, minimal IAM (`expressUser`, `logWriter`, `metricWriter`), and Kubernetes user impersonation.
-- [Lecture 8 Agent Gateway Guide](terraform-deployments/06-day8-agent-gateway/explanation.md): covers `k8s-investigator-gateway`, least-privilege allow/deny policies, before/after `payment-api` governance walkthrough, and egress binding commands.
-- [Lecture 9 Observability and Governance Guide](terraform-deployments/07-day9-observability/explanation.md): covers traces/logs/metrics, ADK OpenTelemetry auto-instrumentation, Cloud Trace/Logging/Monitoring, budget alerts (`120s` / `50,000` tokens), and governance walkthrough.
+- [Lecture 5 Terraform Guide](docs/guides/day-05-deployment-terraform.md): covers `01-agent-runtime/`, `02-cloud-run-vpc/`, and `03-gke-private/` with full IAM breakdowns, run commands, and cleanup steps.
+- [Lecture 6 MCP and Memory Bank Guide](docs/guides/day-06-mcp-and-memory-bank.md): covers remote Kubernetes MCP server setup, real-life Day 1 to Day 2 Memory Bank walkthrough, `memory_config.py`, and security hardening.
+- [Lecture 7 SPIFFE Identity and Impersonation Guide](docs/guides/day-07-spiffe-agent-identity.md): covers SPIFFE IDs, before/after GKE audit logs, Internal LB + PSC production architecture, minimal IAM (`expressUser`, `logWriter`, `metricWriter`), and Kubernetes user impersonation.
+- [Lecture 8 Agent Gateway Guide](docs/guides/day-08-agent-gateway.md): covers `k8s-investigator-gateway`, least-privilege allow/deny policies, before/after `payment-api` governance walkthrough, and egress binding commands.
+- [Lecture 9 Observability and Governance Guide](docs/guides/day-09-observability-and-governance.md): covers traces/logs/metrics, ADK OpenTelemetry auto-instrumentation, Cloud Trace/Logging/Monitoring, budget alerts (`120s` / `50,000` tokens), and governance walkthrough.
 - [Agent Governance Document](docs/governance/AGENT_GOVERNANCE.md): ownership, Gateway policy, Memory Bank boundaries, change review, eval thresholds (`>= 4.2` target, `< 3.0` hard fail), and telemetry access controls.
 - [MCP Server Quickstart](mcp-server/README.md): local execution and GKE deployment instructions.
 

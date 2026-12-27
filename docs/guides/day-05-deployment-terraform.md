@@ -155,7 +155,7 @@ Subnet: k8s-agent-egress-subnet (10.10.1.0/24, Private Google Access = ON)
 - **`outputs.tf`** — Prints `cloud_run_url`, `vpc_id`, `egress_subnet_id`, `nat_gateway_name`, `service_account_email`.
 
 ### Configurable `ALLOWED_CIDRS` in `app/fast_api_app.py`
-Added directly to [app/fast_api_app.py](../app/fast_api_app.py):
+Added directly to [app/fast_api_app.py](../../app/fast_api_app.py):
 - **Private mode:** Set `ALLOWED_CIDRS="10.10.0.0/16,203.0.113.10/32"` — requests outside those CIDRs receive **`HTTP 403 Forbidden`**. It inspects the first IP in `X-Forwarded-For` (set by Cloud Run / Load Balancer proxies) or falls back to `request.client.host`.
 - **Public mode (option A):** Leave `ALLOWED_CIDRS` empty/unset — middleware passes every request through.
 - **Public mode (option B):** Comment out the `@app.middleware("http")` block in `app/fast_api_app.py` so the API stays permanently public regardless of env vars.

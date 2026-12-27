@@ -52,9 +52,9 @@ This document recaps how `k8s-incident-investigator-agent` progressed from a bas
 | --- | --- | --- | --- |
 | **Foundation** | Day 1 | Demo vs production mindset and the Four Pillars (`Build`, `Deploy & Scale`, `Govern`, `Optimize`) | [`.agents-cli-spec.md`](../.agents-cli-spec.md) |
 | **1. Build** | Days 2 to 4 | ADK + Agents CLI, K8s tools, demo workloads, LLM-as-a-judge evaluation | [`app/`](../app/), [`payments-app/`](../payments-app/), [`tests/eval/`](../tests/eval/) |
-| **2. Deploy & Scale** | Days 5 to 6 | Agent Runtime, Cloud Run VPC, Private GKE, MCP server, Memory Bank | [`terraform-deployments/`](../terraform-deployments/), [`mcp-server/`](../mcp-server/) |
-| **3. Govern** | Days 7 to 8 | SPIFFE Agent Identity, K8s impersonation, Agent Gateway allow/deny policy | [`05-day7-spiffe-agent-identity/`](../terraform-deployments/05-day7-spiffe-agent-identity/explanation.md), [`06-day8-agent-gateway/`](../terraform-deployments/06-day8-agent-gateway/explanation.md) |
-| **4. Optimize** | Days 9 to 10 | OpenTelemetry, Cloud Trace/Logging/Monitoring, budget alerts, governance doc, full recap | [`07-day9-observability/`](../terraform-deployments/07-day9-observability/explanation.md), [`AGENT_GOVERNANCE.md`](governance/AGENT_GOVERNANCE.md) |
+| **2. Deploy & Scale** | Days 5 to 6 | Agent Runtime, Cloud Run VPC, Private GKE, MCP server, Memory Bank | [`terraform-deployments/`](../terraform-deployments/), [`mcp-server/`](../mcp-server/), [`day-05`](guides/day-05-deployment-terraform.md), [`day-06`](guides/day-06-mcp-and-memory-bank.md) |
+| **3. Govern** | Days 7 to 8 | SPIFFE Agent Identity, K8s impersonation, Agent Gateway allow/deny policy | [`day-07`](guides/day-07-spiffe-agent-identity.md), [`day-08`](guides/day-08-agent-gateway.md) |
+| **4. Optimize** | Days 9 to 10 | OpenTelemetry, Cloud Trace/Logging/Monitoring, budget alerts, governance doc, full recap | [`day-09`](guides/day-09-observability-and-governance.md), [`AGENT_GOVERNANCE.md`](governance/AGENT_GOVERNANCE.md) |
 
 ---
 
@@ -119,5 +119,5 @@ A local prototype needs only a model, a prompt, and a loop. A production AI agen
 
 ## Where to Go Next
 - Switch `.env` to a free-tier Google AI Studio `GEMINI_API_KEY` to continue testing locally at zero cost.
-- When ready to deploy to Google Cloud, start with `terraform-deployments/explanation.md`, then apply Day 6 (`mcp-server/`), Day 7 (`--agent-identity`), Day 8 (`--agent-gateway-egress`), and Day 9 (`observability.tf`).
+- When ready to deploy to Google Cloud, start with `docs/guides/day-05-deployment-terraform.md`, then apply Day 6 (`mcp-server/`), Day 7 (`--agent-identity`), Day 8 (`--agent-gateway-egress`), and Day 9 (`observability.tf`).
 - Run `agents-cli eval run` against both datasets before every release, keeping `custom_response_quality >= 4.2` and `0` errored cases.
