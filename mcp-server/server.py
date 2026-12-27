@@ -26,6 +26,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from app.app_utils.agent_gateway import check_gateway_access  # noqa: E402
 from app.tools import (  # noqa: E402
     get_deployment_history,
     get_nodes_info,
@@ -198,6 +199,17 @@ def handle_mcp_request(
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "error": {"code": -32602, "message": "Tool arguments must be an object."},
+            }
+
+        blocked = check_gateway_access(tool_name, spiffe_id=impersonate_spiffe_id or "")
+        if blocked is not None:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps(blocked, indent=2)}],
+                    "isError": True,
+                },
             }
 
         func, _ = TOOL_REGISTRY[tool_name]

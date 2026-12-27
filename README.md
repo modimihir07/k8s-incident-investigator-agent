@@ -1,6 +1,6 @@
 # Kubernetes Incident Investigator Agent
 
-A strictly read-only Kubernetes log and incident investigation agent built with Python and Google ADK (`google-adk`), scaffolded using `agents-cli`. It inspects live cluster state through validated, read-only `kubectl` commands (locally or over a remote Kubernetes MCP server with SPIFFE Agent Identity and Kubernetes user impersonation), remembers past incidents across sessions via Memory Bank, and produces structured, evidence-backed Root Cause Analysis (RCA) reports in a terminal-aligned table or JSON format.
+A strictly read-only Kubernetes log and incident investigation agent built with Python and Google ADK (`google-adk`), scaffolded using `agents-cli`. It inspects live cluster state through validated, read-only `kubectl` commands (locally or over a remote Kubernetes MCP server with SPIFFE Agent Identity and Kubernetes user impersonation), enforces least-privilege tool governance via Agent Gateway, remembers past incidents across sessions via Memory Bank, and produces structured, evidence-backed Root Cause Analysis (RCA) reports in a terminal-aligned table or JSON format.
 
 Built as hands-on practice following Abhishek Veeramalla's free AI Agents course.
 
@@ -11,11 +11,14 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
   - `get_pod_events`: runs `kubectl get events -o json` scoped to a single pod, parses timestamps across Kubernetes event versions, caps output at the 100 most recent events, and detects failure signatures.
   - `get_deployment_history`: runs `kubectl rollout history` and `kubectl get replicasets -o json` (filtered strictly by `ownerReferences`) to diff image tags, CPU/memory requests and limits, added/removed containers, and environment variable names across revisions.
   - `get_nodes_info`: runs `kubectl get nodes -o json` to inspect readiness, roles, `unschedulable` state, taints, capacity/allocatable resources, and node conditions (`NodeNotReady`, `MemoryPressure`, `DiskPressure`, `PIDPressure`, `NetworkUnavailable`).
-- **Cross-session Memory Bank tools:**
+- **Agent Gateway least-privilege governance (Day 8):**
+  - `app/app_utils/agent_gateway.py`: local policy engine mirroring `k8s-investigator-gateway` (`AGENT_TO_ANYWHERE`) with default-deny enforcement (`AGENT_GATEWAY_ENFORCED=true` by default).
+  - Explicitly allows approved read-only and memory tools; explicitly denies `restart_deployment` and `get_secret` before any `kubectl` command executes (both in `app/tools.py` and in `mcp-server/server.py`).
+- **Cross-session Memory Bank tools (Day 6):**
   - `search_incident_memory`: searches past recorded incidents (workload, category, root cause, remediation, exit code) before investigating recurring issues.
   - `save_incident_memory`: persists confirmed incident findings with automatic secret redaction to local JSON memory (`~/.k8s-log-investigator/incident_memory.json`) for zero-cost local testing.
   - `app/app_utils/memory_config.py`: defines the managed Vertex AI Agent Platform Memory Bank `context_spec` (`incident_findings`, `pod_remediation_history`, `cluster_topology_notes`) with safe `--dry-run` and explicit `--apply` modes.
-- **Standalone read-only MCP server with SPIFFE impersonation (`mcp-server/`):**
+- **Standalone read-only MCP server with SPIFFE impersonation (Days 6 and 7):**
   - Exposes all four Kubernetes tools over HTTP JSON-RPC 2.0 (`POST /mcp`, `GET /healthz`).
   - Set `K8S_MCP_SERVER_URL` to switch `app/agent.py` from local `kubectl` execution to the remote MCP server running in GKE.
   - Supports `X-Agent-SPIFFE-ID` propagation (`AGENT_SPIFFE_ID`), verification (`MCP_REQUIRE_SPIFFE`, `MCP_ALLOWED_SPIFFE_IDS`), and Kubernetes user impersonation (`--as=<spiffe-id>`) so audit logs attribute actions to the exact agent instead of a shared service account.
@@ -29,30 +32,31 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
 
 ## Safety Model
 
-- Only read-only `kubectl` subcommands are executed: `logs`, `get events`, `rollout history`, `get replicasets`, and `get nodes`. No cluster mutations, `kubectl exec`, or arbitrary shell execution are permitted.
-- All subprocess calls use `shell=False` with strict RFC 1123 regex validation for pod, node, deployment, namespace, and container names, strict `spiffe://` validation for impersonation IDs, bounded timeouts (`1` to `120` seconds), and result caps (`5 MB` logs, `5,000` tail lines, `100` events, `50` revisions, `100` nodes).
+- Read-only investigation tools execute only `kubectl` `logs`, `get events`, `rollout history`, `get replicasets`, and `get nodes`. No arbitrary shell execution is permitted (`shell=False`).
+- Mutating (`restart_deployment`) and secret-reading (`get_secret`) tools are registered for Day 8 governance demonstration but are **blocked by default** by the Agent Gateway policy (`AGENT_GATEWAY_ENFORCED=true`, returning `decision: "DENY"` without invoking `kubectl`). Even if unblocked for unit testing, `get_secret` redacts all secret values.
+- All subprocess calls use strict RFC 1123 regex validation, strict `spiffe://` validation for impersonation IDs, bounded timeouts (`1` to `120` seconds), and result caps (`5 MB` logs, `5,000` tail lines, `100` events, `50` revisions, `100` nodes).
 - Secret redaction (`redact_secrets`) runs before returning evidence, event messages, rollout change-cause annotations, node condition messages, stderr, or Memory Bank records. Environment variable values are never exposed in deployment diffs.
 - Production Day 7 RBAC (`mcp-server/k8s/mcp-server-impersonation-rbac.yaml`) removes direct cluster reads from the shared MCP service account, granting it only `impersonate` on `users` while binding read-only permissions directly to each agent's SPIFFE ID.
-- The agent does not read local log files. Helper functions (`read_log_file`, `investigate_log_file`, `investigate_log_files`) remain in `app/tools.py` only to support existing unit tests and are not registered on `root_agent`.
 
 ## Project Structure
 
 ```text
 .
 ├── app/
-│   ├── agent.py                   # root_agent, App export, RCA prompt, 8 registered tools
-│   ├── tools.py                   # ADK tool wrappers + SPIFFE --as impersonation context
+│   ├── agent.py                   # root_agent, App export, RCA prompt, 10 registered tools
+│   ├── tools.py                   # ADK tool wrappers, SPIFFE impersonation, gated demo tools
 │   ├── log_analyzer.py            # Deterministic parser, redactor, signatures, JSON formatter
 │   ├── fast_api_app.py            # FastAPI server with configurable ALLOWED_CIDRS middleware
 │   └── app_utils/
 │       ├── a2a.py                 # A2A protocol routes
+│       ├── agent_gateway.py       # Day 8 Agent Gateway least-privilege policy engine
 │       ├── mcp_client.py          # Remote MCP client with X-Agent-SPIFFE-ID header
 │       ├── memory_config.py       # Managed Agent Platform Memory Bank context_spec CLI
 │       ├── memory_store.py        # Local persistent incident Memory Bank (redacted JSON)
 │       ├── reasoning_engine_adapter.py
 │       └── services.py
-├── mcp-server/                    # Standalone read-only Kubernetes MCP server (Days 6-7)
-│   ├── server.py                  # HTTP JSON-RPC 2.0 server with SPIFFE verification
+├── mcp-server/                    # Standalone read-only Kubernetes MCP server (Days 6-8)
+│   ├── server.py                  # HTTP JSON-RPC 2.0 server (SPIFFE + Gateway enforcement)
 │   ├── Dockerfile                 # Non-root container image with kubectl
 │   ├── k8s/
 │   │   ├── mcp-server-deployment.yaml
@@ -60,7 +64,7 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
 │   └── README.md
 ├── payments-app/                  # OOMKilled demo Deployment (64Mi limit), Service, README
 ├── sample_logs/                   # Static logs for unit testing (OOM, JSONL DNS/probe, ImagePull)
-├── terraform-deployments/         # Reference IaC and full guides for Lectures 5-7
+├── terraform-deployments/         # Reference IaC and full guides for Lectures 5-8
 │   ├── 01-agent-runtime/          # Managed Agent Runtime (Reasoning Engine) + Agent Identity
 │   ├── 02-cloud-run-vpc/          # Cloud Run v2 + custom VPC + Cloud NAT + public toggle
 │   ├── 03-gke-private/            # Private GKE + Workload Identity + K8s manifests
@@ -69,10 +73,14 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
 │   ├── 05-day7-spiffe-agent-identity/
 │   │   ├── iam-spiffe.tf          # Minimal prod IAM (expressUser + logWriter + metricWriter)
 │   │   └── explanation.md         # Complete Day 7 guide with before/after audit log example
+│   ├── 06-day8-agent-gateway/
+│   │   ├── gateway.tf             # k8s-investigator-gateway Terraform reference
+│   │   ├── gateway-policy.yaml    # Least-privilege SPIFFE allow/deny policy
+│   │   └── explanation.md         # Complete Day 8 guide with before/after governance example
 │   └── explanation.md             # Lecture 5 architecture, IAM, and run/destroy guide
 ├── deployment/terraform/          # CLI-scaffolded Terraform for agent_runtime
 ├── tests/
-│   ├── unit/                      # Unit tests (kubectl, redaction, JSON, MCP, Memory, SPIFFE)
+│   ├── unit/                      # Unit tests (kubectl, redaction, MCP, Memory, SPIFFE, Gateway)
 │   ├── integration/               # Server end-to-end test scaffold
 │   └── eval/
 │       ├── eval_config.yaml       # custom_response_quality LLM-as-judge config
@@ -117,6 +125,8 @@ Optional environment variables:
 - `AGENT_SPIFFE_ID`: SPIFFE ID sent as `X-Agent-SPIFFE-ID` on remote MCP calls.
 - `MCP_REQUIRE_SPIFFE`: set `true` on `mcp-server` to require a valid `X-Agent-SPIFFE-ID` header.
 - `MCP_ALLOWED_SPIFFE_IDS`: comma-separated allowlist of authorized agent SPIFFE IDs on `mcp-server`.
+- `AGENT_GATEWAY_ENFORCED`: defaults to `true` (blocks `restart_deployment`, `get_secret`, and unlisted tools).
+- `AGENT_GATEWAY_POLICY_PATH`: optional path to a custom Gateway policy JSON file.
 - `K8S_MEMORY_STORE_PATH`: override path for the local incident Memory Bank JSON file.
 
 ## Testing and Evaluation
@@ -125,7 +135,7 @@ Optional environment variables:
 ```bash
 uv run pytest tests/unit -v
 ```
-Current status: `56 passed` across redaction, log parsing, line-range and tail slicing, multi-file correlation, JSON output schema, mocked `kubectl` error paths, MCP server JSON-RPC handling, remote MCP client, Memory Bank `context_spec`, local cross-session Memory Bank recall, and SPIFFE identity validation plus `--as=<spiffe-id>` impersonation.
+Current status: `74 passed` across redaction, log parsing, line-range and tail slicing, multi-file correlation, JSON output schema, mocked `kubectl` error paths, MCP server JSON-RPC handling, remote MCP client, Memory Bank `context_spec`, local cross-session Memory Bank recall, SPIFFE identity validation plus `--as=<spiffe-id>` impersonation, and Agent Gateway least-privilege policy enforcement.
 
 ### Evaluation Suites
 1. **Incident investigation suite (`tests/eval/datasets/k8s-incidents-dataset.json`):** 10 self-contained incident cases covering OOMKilled (with secret redaction check), CPU throttling, container SIGSEGV crash, CrashLoopBackOff, node MemoryPressure eviction, node NotReady/PLEG unhealthy, readiness/liveness probe failures, invalid resource requests/limits, Service with no endpoints, and Service routing to unhealthy canary pods.
@@ -150,6 +160,7 @@ agents-cli eval run \
 - [Lecture 5 Terraform Guide](terraform-deployments/explanation.md): covers `01-agent-runtime/`, `02-cloud-run-vpc/`, and `03-gke-private/` with full IAM breakdowns, run commands, and cleanup steps.
 - [Lecture 6 MCP and Memory Bank Guide](terraform-deployments/04-day6-mcp-and-memory-bank/explanation.md): covers remote Kubernetes MCP server setup, real-life Day 1 to Day 2 Memory Bank walkthrough, `memory_config.py`, and security hardening.
 - [Lecture 7 SPIFFE Identity and Impersonation Guide](terraform-deployments/05-day7-spiffe-agent-identity/explanation.md): covers SPIFFE IDs, before/after GKE audit logs, Internal LB + PSC production architecture, minimal IAM (`expressUser`, `logWriter`, `metricWriter`), and Kubernetes user impersonation.
+- [Lecture 8 Agent Gateway Guide](terraform-deployments/06-day8-agent-gateway/explanation.md): covers `k8s-investigator-gateway`, least-privilege allow/deny policies, before/after `payment-api` governance walkthrough, and egress binding commands.
 - [MCP Server Quickstart](mcp-server/README.md): local execution and GKE deployment instructions.
 
 ## Demo Workload (`payments-app/`)

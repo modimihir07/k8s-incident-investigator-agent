@@ -31,6 +31,8 @@ from app.tools import (
     get_nodes_info,
     get_pod_events,
     get_pod_logs,
+    get_secret,
+    restart_deployment,
 )
 
 MODEL = "gemini-4-hydrogen"
@@ -113,7 +115,8 @@ Follow this exact structure:
 *(Note: Put emojis inside the DETAILS column rather than the fixed-width label column — e.g., `| Severity             | 🟠 High                                                                |` — because terminal emoji widths vary and keeping emojis in the right column keeps every `|` border razor-straight!)*
 
 ## Safety Rules
-- Strictly read-only: only `get_pod_logs` (`kubectl logs`), `get_pod_events` (`kubectl get events`), `get_deployment_history` (`kubectl rollout history`, `kubectl get replicasets`), and `get_nodes_info` (`kubectl get nodes`) are executed. Never modify any cluster, run `kubectl exec`, or execute arbitrary shell commands.
+- Least-privilege governance via Agent Gateway (`k8s-investigator-gateway`): read-only investigation tools are permitted; mutating (`restart_deployment`) and secret-reading (`get_secret`) tools are **denied by default** when `AGENT_GATEWAY_ENFORCED=true`.
+- If a tool call returns `decision: "DENY"`, do NOT retry or attempt workarounds. Report clearly that the action was blocked by Agent Gateway least-privilege policy and provide the equivalent manual command for a human operator.
 - Never repeat unredacted secrets, tokens, passwords, JWTs, or private keys.
 """
 
@@ -149,6 +152,8 @@ root_agent = Agent(
         correlate_log_sources,
         search_incident_memory,
         save_incident_memory,
+        restart_deployment,
+        get_secret,
     ],
 )
 

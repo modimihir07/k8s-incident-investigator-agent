@@ -1,0 +1,41 @@
+# Day 8: Least-Privilege Agent Gateway Policy
+# Gateway: k8s-investigator-gateway (us-east1)
+# Governed Access Path: AGENT_TO_ANYWHERE
+#
+# Purpose:
+#   Even if a developer adds mutating or secret-reading tools later (such as
+#   `restart_deployment` or `get_secret`), Agent Gateway enforces least
+#   privilege at the egress boundary tied to the agent's SPIFFE identity.
+
+apiVersion: agentgateway.googleapis.com/v1alpha1
+kind: ToolGovernancePolicy
+metadata:
+  name: k8s-investigator-least-privilege
+  location: us-east1
+spec:
+  gateway: k8s-investigator-gateway
+  governedAccessPath: AGENT_TO_ANYWHERE
+  defaultAction: DENY
+  principals:
+    - "<YOUR_AGENT_SPIFFE_ID>"
+    # Example:
+    # spiffe://agents.global.proj-<PROJECT_NUMBER>.system.id.goog/resources/aiplatform/projects/<PROJECT_NUMBER>/locations/us-east1/reasoningEngines/<ENGINE_ID>
+  rules:
+    - effect: ALLOW
+      description: "Read-only Kubernetes investigation and Memory Bank tools"
+      tools:
+        - list_pods
+        - get_pod_logs
+        - get_pod_events
+        - get_deployment_history
+        - get_nodes_info
+        - investigate_kubernetes_logs
+        - analyze_logs
+        - correlate_log_sources
+        - search_incident_memory
+        - save_incident_memory
+    - effect: DENY
+      description: "Block cluster mutations and Kubernetes Secret reads"
+      tools:
+        - restart_deployment
+        - get_secret

@@ -10,6 +10,7 @@ import re
 import subprocess
 from typing import Any, Iterator
 
+from app.app_utils.agent_gateway import check_gateway_access
 from app.log_analyzer import (
     analyze_log_text,
     correlate_sources,
@@ -1522,3 +1523,181 @@ def get_nodes_info(
             **result,
         }
     return result
+
+
+def restart_deployment(
+    deployment_name: str,
+    namespace: str = "default",
+    timeout_seconds: int = DEFAULT_KUBECTL_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Requests a rollout restart of a Kubernetes Deployment (governed by Agent Gateway).
+
+    Blocked by default under the Day 8 least-privilege Agent Gateway policy
+    (`AGENT_GATEWAY_ENFORCED=true`). Returns a structured DENY error dict
+    without touching the cluster whenever policy enforcement is active.
+
+    Args:
+        deployment_name: Name of the Kubernetes Deployment to restart.
+        namespace: Kubernetes namespace containing the Deployment (default "default").
+        timeout_seconds: Timeout for `kubectl rollout restart` in seconds (1..120, default 30).
+
+    Returns:
+        Structured Gateway DENY dict when blocked, or rollout restart status dict.
+    """
+    blocked = check_gateway_access("restart_deployment", spiffe_id=_IMPERSONATE_USER.get())
+    if blocked is not None:
+        return blocked
+
+    dep = (deployment_name or "").strip()
+    if not dep or not _K8S_POD_NAME_RE.match(dep):
+        return {
+            "status": "error",
+            "message": (
+                f"Invalid deployment_name: {deployment_name!r}. Provide a valid lowercase "
+                "Kubernetes deployment name (letters, digits, '-', '.', max 253 characters)."
+            ),
+        }
+
+    ns = (namespace or "").strip()
+    if not ns or not _K8S_LABEL_NAME_RE.match(ns):
+        return {
+            "status": "error",
+            "message": (
+                f"Invalid namespace: {namespace!r}. Provide a valid lowercase Kubernetes "
+                "namespace (DNS label, max 63 characters)."
+            ),
+        }
+
+    if timeout_seconds <= 0 or timeout_seconds > MAX_KUBECTL_TIMEOUT_SECONDS:
+        return {
+            "status": "error",
+            "message": f"timeout_seconds must be between 1 and {MAX_KUBECTL_TIMEOUT_SECONDS}.",
+        }
+
+    cmd = _apply_impersonation(["kubectl", "rollout", "restart", f"deployment/{dep}", "-n", ns])
+    try:
+        proc = subprocess.run(
+            cmd,
+            shell=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except FileNotFoundError:
+        return {"status": "error", "message": "kubectl executable not found on PATH."}
+    except subprocess.TimeoutExpired:
+        return {"status": "error", "message": f"Timed out after {timeout_seconds}s restarting deployment '{dep}'."}
+    except OSError as exc:
+        return {"status": "error", "message": f"Failed to execute kubectl rollout restart: {exc}"}
+
+    if proc.returncode != 0:
+        err, _ = redact_secrets((proc.stderr or proc.stdout or "").strip())
+        return {
+            "status": "error",
+            "exit_code": proc.returncode,
+            "message": err or f"kubectl rollout restart exited with status {proc.returncode}.",
+        }
+
+    return {
+        "status": "success",
+        "deployment_name": dep,
+        "namespace": ns,
+        "message": (proc.stdout or "").strip() or f"deployment.apps/{dep} restarted",
+    }
+
+
+def get_secret(
+    secret_name: str,
+    namespace: str = "default",
+    timeout_seconds: int = DEFAULT_KUBECTL_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Requests metadata/keys for a Kubernetes Secret (governed by Agent Gateway).
+
+    Blocked by default under the Day 8 least-privilege Agent Gateway policy
+    (`AGENT_GATEWAY_ENFORCED=true`). Returns a structured DENY error dict
+    without calling `kubectl` whenever policy enforcement is active. Even when
+    explicitly unblocked for testing, secret values are redacted and never returned.
+
+    Args:
+        secret_name: Name of the Kubernetes Secret.
+        namespace: Kubernetes namespace containing the Secret (default "default").
+        timeout_seconds: Timeout for `kubectl get secret` in seconds (1..120, default 30).
+
+    Returns:
+        Structured Gateway DENY dict when blocked, or redacted secret key names.
+    """
+    blocked = check_gateway_access("get_secret", spiffe_id=_IMPERSONATE_USER.get())
+    if blocked is not None:
+        return blocked
+
+    sec = (secret_name or "").strip()
+    if not sec or not _K8S_POD_NAME_RE.match(sec):
+        return {
+            "status": "error",
+            "message": (
+                f"Invalid secret_name: {secret_name!r}. Provide a valid lowercase Kubernetes "
+                "secret name (letters, digits, '-', '.', max 253 characters)."
+            ),
+        }
+
+    ns = (namespace or "").strip()
+    if not ns or not _K8S_LABEL_NAME_RE.match(ns):
+        return {
+            "status": "error",
+            "message": (
+                f"Invalid namespace: {namespace!r}. Provide a valid lowercase Kubernetes "
+                "namespace (DNS label, max 63 characters)."
+            ),
+        }
+
+    if timeout_seconds <= 0 or timeout_seconds > MAX_KUBECTL_TIMEOUT_SECONDS:
+        return {
+            "status": "error",
+            "message": f"timeout_seconds must be between 1 and {MAX_KUBECTL_TIMEOUT_SECONDS}.",
+        }
+
+    cmd = _apply_impersonation(["kubectl", "get", "secret", sec, "-n", ns, "-o", "json"])
+    try:
+        proc = subprocess.run(
+            cmd,
+            shell=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except FileNotFoundError:
+        return {"status": "error", "message": "kubectl executable not found on PATH."}
+    except subprocess.TimeoutExpired:
+        return {"status": "error", "message": f"Timed out after {timeout_seconds}s reading secret '{sec}'."}
+    except OSError as exc:
+        return {"status": "error", "message": f"Failed to execute kubectl get secret: {exc}"}
+
+    if proc.returncode != 0:
+        err, _ = redact_secrets((proc.stderr or proc.stdout or "").strip())
+        return {
+            "status": "error",
+            "exit_code": proc.returncode,
+            "message": err or f"kubectl get secret exited with status {proc.returncode}.",
+        }
+
+    try:
+        payload = json.loads(proc.stdout or "{}")
+    except json.JSONDecodeError as exc:
+        return {"status": "error", "message": f"Failed to parse secret JSON: {exc}"}
+
+    raw_data = payload.get("data") if isinstance(payload, dict) else {}
+    redacted_keys = sorted(raw_data.keys()) if isinstance(raw_data, dict) else []
+    return {
+        "status": "success",
+        "secret_name": sec,
+        "namespace": ns,
+        "keys": redacted_keys,
+        "data": {k: "[REDACTED]" for k in redacted_keys},
+        "warnings": ["Secret values are redacted and never returned."],
+    }
