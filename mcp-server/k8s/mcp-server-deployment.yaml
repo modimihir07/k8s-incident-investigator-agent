@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-mcp-server-ksa
+  namespace: default
+---
+# Strictly read-only RBAC for the in-cluster MCP server.
+# Allows only get, list, watch on pods, logs, events, nodes, deployments, and replicasets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-mcp-server-readonly
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-mcp-server-readonly-binding
+subjects:
+  - kind: ServiceAccount
+    name: k8s-mcp-server-ksa
+    namespace: default
+roleRef:
+  kind: ClusterRole
+  name: k8s-mcp-server-readonly
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-mcp-server
+  namespace: default
+  labels:
+    app: k8s-mcp-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: k8s-mcp-server
+  template:
+    metadata:
+      labels:
+        app: k8s-mcp-server
+    spec:
+      serviceAccountName: k8s-mcp-server-ksa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp-server
+          image: us-east1-docker.pkg.dev/<YOUR_GCP_PROJECT_ID>/k8s-agent-images/k8s-mcp-server:latest
+          ports:
+            - containerPort: 8090
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8090
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8090
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-mcp-server
+  namespace: default
+  labels:
+    app: k8s-mcp-server
+spec:
+  # Internal-only by default. Reachable from Vertex AI Agent Runtime over a
+  # Private Service Connect (PSC) network attachment, or expose via an Internal LoadBalancer.
+  type: ClusterIP
+  selector:
+    app: k8s-mcp-server
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8090
+      targetPort: 8090

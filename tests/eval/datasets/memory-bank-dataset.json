@@ -1,0 +1,169 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "memory_recall_payments_oomkilled",
+      "agent_data": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "Investigate these logs from Day 1 for pod payments-app-868cb8957f-mjmhn in namespace prod:\n2026-12-26T10:00:01Z INFO [pod/payments-app-868cb8957f-mjmhn/payments-api] Memory cache allocated: 56MiB\n2026-12-26T10:00:05Z FATAL [pod/payments-app-868cb8957f-mjmhn/payments-api] Container terminated with exit code 137 (OOMKilled, limit=64Mi)"
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "agent",
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "Severity: Critical. Classification: OOMKilled (exit code 137). Root cause: container payments-api exceeded its 64Mi memory limit while loading the payment rules cache. Recommended remediation: raise resources.limits.memory from 64Mi to 256Mi and profile cache growth. Saved finding to incident memory."
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "Day 2: payments-app in namespace prod is crashing again with exit code 137! Have we seen this before, and what fixed or was recommended last time?"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Yes, this is a recurring OOMKilled incident for payments-app in namespace prod. In the previous investigation (Day 1, pod payments-app-868cb8957f-mjmhn), container payments-api hit its 64Mi memory limit while allocating the payment rules cache (56MiB+ RSS) and terminated with exit code 137. The prior recommendation was to increase resources.limits.memory from 64Mi to 256Mi and profile cache growth/memory leaks."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "memory_recall_imagepull_demo_app",
+      "agent_data": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "Yesterday we investigated demo-app-c9588cd59-qrh9m in default namespace:\n2026-12-26T09:00:00Z Warning Failed kubelet Failed to pull image \"nginx:does-not-exist-v99\": rpc error: code = NotFound\n2026-12-26T09:00:05Z Warning Failed kubelet Error: ImagePullBackOff"
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "agent",
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "Severity: High. Classification: ImagePullBackOff. Root cause: Deployment demo-app Revision 1 references nonexistent image tag nginx:does-not-exist-v99. Remediation: update image to a valid pinned tag such as nginx:1.27-alpine. Saved finding to incident memory."
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "A teammate says demo-app is stuck in ImagePullBackOff again. Check your memory and remind me what caused it last time and the exact fix."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "From the previous investigation of demo-app (pod demo-app-c9588cd59-qrh9m, namespace default), the ImagePullBackOff was caused by Deployment Revision 1 referencing the nonexistent image tag nginx:does-not-exist-v99 (registry returned NotFound). The fix recommended was updating the container image to a valid pinned tag such as nginx:1.27-alpine."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "memory_recall_node_pressure",
+      "agent_data": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "Record this past incident: node worker-node-03 hit MemoryPressure (available 82Mi, below 100Mi threshold) and evicted analytics-worker-88c1d-z2x9p (using 1950Mi). Recommended capping memory limits on analytics-worker."
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "agent",
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "Recorded in incident memory: worker-node-03 experienced MemoryPressure (82Mi available vs 100Mi threshold), evicting analytics-worker-88c1d-z2x9p using 1950Mi. Recommended setting memory limits on analytics-worker."
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "We are seeing pod evictions on worker-node-03 again. What happened on that node previously?"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Previously, worker-node-03 hit MemoryPressure (available memory fell to 82Mi, below the 100Mi eviction threshold) and kubelet evicted pod analytics-worker-88c1d-z2x9p, which was consuming 1950Mi. The prior recommendation was to set appropriate memory requests/limits on analytics-worker and inspect node memory allocation."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

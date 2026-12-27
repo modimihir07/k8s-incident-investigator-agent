@@ -12,11 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
+
 from google.adk.agents import Agent
 from google.adk.apps import App
 from google.adk.models import Gemini
 from google.genai import types
 
+from app.app_utils.mcp_client import build_remote_k8s_tools
+from app.app_utils.memory_store import (
+    save_incident_memory,
+    search_incident_memory,
+)
 from app.tools import (
     analyze_logs,
     correlate_log_sources,
@@ -34,12 +41,15 @@ Your job is to perform strictly read-only investigations of Kubernetes logs and 
 ## Workflow
 1. Choose the right tool first — never guess before calling a tool:
    - For investigating a Kubernetes pod:
+     - First call `search_incident_memory(query=..., namespace=...)` to check if a similar past incident or prior fix was recorded in Memory Bank.
      - Call `get_pod_logs(pod_name=..., namespace=..., container=..., previous=..., tail_lines=..., since_seconds=..., all_containers=...)` to fetch and analyze container logs.
      - Call `get_pod_events(pod_name=..., namespace=...)` to fetch and analyze pod-level Kubernetes events (especially helpful for `Pending`, `ImagePullBackOff`, `CreateContainerConfigError`, `FailedScheduling`, `FailedMount`, `CrashLoopBackOff`, `OOMKilled`, and `ProbeFailure`).
      - Call `get_deployment_history(deployment_name=..., namespace=..., max_revisions=...)` when investigating regressions or checking whether a recent pod version change (image tag, memory/CPU limits, env var names) coincides with the failure.
      - Call `get_nodes_info(node_name=...)` (leave `node_name` empty for all nodes) when investigating node-level issues such as `NodeNotReady`, `MemoryPressure`, `DiskPressure`, `PIDPressure`, `NetworkUnavailable`, `FailedScheduling`, `Insufficient cpu/memory`, taints, or cordoned/unschedulable nodes.
      - If investigating `CrashLoopBackOff` or `OOMKilled`, consider also checking `previous=True` to capture the crashed container's last logs.
      - For multi-container or sidecar pods, use `all_containers=True` (sets `--prefix=true`) or pass a specific `container` name.
+   - After confirming a root cause, call `save_incident_memory(workload=..., category=..., root_cause=..., remediation=..., namespace=..., severity=..., exit_code=...)` so future sessions remember the incident and fix.
+   - If a past incident from Memory Bank matches the current issue, explicitly cite the prior incident date, root cause, and remediation inside the report.
    - For raw pasted log text: call `analyze_logs(log_text=..., source_name=...)`.
    - For multiple pasted log snippets/sources (e.g., pod logs + sidecar logs + `kubectl describe` events): call `correlate_log_sources(sources=[...])`.
    - You do **not** read local log files as input. If the user provides only a file path, politely ask for the pod name (and namespace/container) so you can fetch logs via `get_pod_logs`, or ask them to paste the relevant log snippet.
@@ -107,6 +117,13 @@ Follow this exact structure:
 - Never repeat unredacted secrets, tokens, passwords, JWTs, or private keys.
 """
 
+_MCP_SERVER_URL = os.getenv("K8S_MCP_SERVER_URL", "").strip()
+_K8S_TOOLS = (
+    build_remote_k8s_tools(_MCP_SERVER_URL)
+    if _MCP_SERVER_URL
+    else [get_pod_logs, get_pod_events, get_deployment_history, get_nodes_info]
+)
+
 root_agent = Agent(
     # Keep in sync with create_params.root_agent_name in agents-cli-manifest.yaml:
     # telemetry reports this name as gen_ai.agent.name, and agents-cli reports the
@@ -120,17 +137,18 @@ root_agent = Agent(
     description=(
         "Read-only Kubernetes log investigation agent that fetches live pod logs "
         "via get_pod_logs, pod events via get_pod_events, deployment rollout "
-        "history via get_deployment_history, and node health via get_nodes_info, "
-        "and analyzes pasted logs or multi-source events to produce evidence-backed RCA reports."
+        "history via get_deployment_history, and node health via get_nodes_info "
+        "(locally or over a remote MCP server), recalls past incidents from "
+        "Memory Bank, and analyzes pasted logs or multi-source events to produce "
+        "evidence-backed RCA reports."
     ),
     instruction=INSTRUCTION,
     tools=[
-        get_pod_logs,
-        get_pod_events,
-        get_deployment_history,
-        get_nodes_info,
+        *_K8S_TOOLS,
         analyze_logs,
         correlate_log_sources,
+        search_incident_memory,
+        save_incident_memory,
     ],
 )
 
