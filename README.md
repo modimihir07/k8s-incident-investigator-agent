@@ -26,6 +26,10 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
   - `analyze_logs`: deterministic parsing for plain text, ISO-timestamped logs, JSONL structured logs, `kubectl logs --prefix`, and `kubectl describe` Events output.
   - `correlate_log_sources`: merges multiple log snippets into a unified chronological timeline and highlights shared pods, exit codes, and failure categories.
 - **Failure signature matching:** covers 12 categories (`OOMKilled`, `CrashLoopBackOff`, `ImagePullBackOff`, `CreateContainerConfigError`, `ProbeFailure`, `DNS/Networking`, `TLSCertificateError`, `RBAC/Permission`, `Scheduling/ResourceExhaustion`, `Storage/VolumeError`, `Database/DependencyError`, and `ApplicationError`), plus exit code explanations (`0, 1, 2, 126, 127, 137, 139, 143, 255`).
+- **Observability, budget alerts, and governance (Day 9):**
+  - `app/app_utils/observability.py`: records OpenTelemetry histograms for duration, tool calls, and tokens per investigation using the existing `opentelemetry-api` package (zero new tracing libraries).
+  - `terraform-deployments/07-day9-observability/observability.tf`: multi-region GCS prompt store (90-day lifecycle deletion) and Cloud Monitoring alert policy `k8s-investigation-budget-exceeded-duration-or-tokens` (p99 duration > `120s` or tokens > `50,000`).
+  - `docs/governance/AGENT_GOVERNANCE.md`: ownership, escalation, SPIFFE identity, Gateway permissions, Memory Bank boundaries, change review workflow, eval pass criteria (`>= 4.2` target, `< 3.0` hard fail), and telemetry access controls.
 - **Output formats:**
   - Default: a single fixed-width ASCII table inside a fenced code block (22-character label column, 72-character wrapped detail column) leading with `Incident`, `Status`, `Severity`, `Confidence`, `Summary`, and `Root Cause`, followed by timeline, verbatim redacted evidence, and remediation.
   - JSON mode (`output_format="json"`): returns a structured `schema_version: "1.0"` RCA payload covering all six report sections.
@@ -53,8 +57,12 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
 │       ├── mcp_client.py          # Remote MCP client with X-Agent-SPIFFE-ID header
 │       ├── memory_config.py       # Managed Agent Platform Memory Bank context_spec CLI
 │       ├── memory_store.py        # Local persistent incident Memory Bank (redacted JSON)
+│       ├── observability.py       # Day 9 OpenTelemetry metrics & budget helper
 │       ├── reasoning_engine_adapter.py
 │       └── services.py
+├── docs/
+│   └── governance/
+│       └── AGENT_GOVERNANCE.md    # Day 9 ownership, policy, memory, eval, telemetry doc
 ├── mcp-server/                    # Standalone read-only Kubernetes MCP server (Days 6-8)
 │   ├── server.py                  # HTTP JSON-RPC 2.0 server (SPIFFE + Gateway enforcement)
 │   ├── Dockerfile                 # Non-root container image with kubectl
@@ -77,6 +85,9 @@ Built as hands-on practice following Abhishek Veeramalla's free AI Agents course
 │   │   ├── gateway.tf             # k8s-investigator-gateway Terraform reference
 │   │   ├── gateway-policy.yaml    # Least-privilege SPIFFE allow/deny policy
 │   │   └── explanation.md         # Complete Day 8 guide with before/after governance example
+│   ├── 07-day9-observability/
+│   │   ├── observability.tf       # GCS prompt store + p99 budget alert policy
+│   │   └── explanation.md         # Complete Day 9 guide with trace & governance walkthrough
 │   └── explanation.md             # Lecture 5 architecture, IAM, and run/destroy guide
 ├── deployment/terraform/          # CLI-scaffolded Terraform for agent_runtime
 ├── tests/
@@ -135,7 +146,7 @@ Optional environment variables:
 ```bash
 uv run pytest tests/unit -v
 ```
-Current status: `74 passed` across redaction, log parsing, line-range and tail slicing, multi-file correlation, JSON output schema, mocked `kubectl` error paths, MCP server JSON-RPC handling, remote MCP client, Memory Bank `context_spec`, local cross-session Memory Bank recall, SPIFFE identity validation plus `--as=<spiffe-id>` impersonation, and Agent Gateway least-privilege policy enforcement.
+Current status: `78 passed` across redaction, log parsing, line-range and tail slicing, multi-file correlation, JSON output schema, mocked `kubectl` error paths, MCP server JSON-RPC handling, remote MCP client, Memory Bank `context_spec`, local cross-session Memory Bank recall, SPIFFE identity validation plus `--as=<spiffe-id>` impersonation, Agent Gateway least-privilege policy enforcement, and Day 9 OpenTelemetry metrics plus governance verification.
 
 ### Evaluation Suites
 1. **Incident investigation suite (`tests/eval/datasets/k8s-incidents-dataset.json`):** 10 self-contained incident cases covering OOMKilled (with secret redaction check), CPU throttling, container SIGSEGV crash, CrashLoopBackOff, node MemoryPressure eviction, node NotReady/PLEG unhealthy, readiness/liveness probe failures, invalid resource requests/limits, Service with no endpoints, and Service routing to unhealthy canary pods.
@@ -161,6 +172,8 @@ agents-cli eval run \
 - [Lecture 6 MCP and Memory Bank Guide](terraform-deployments/04-day6-mcp-and-memory-bank/explanation.md): covers remote Kubernetes MCP server setup, real-life Day 1 to Day 2 Memory Bank walkthrough, `memory_config.py`, and security hardening.
 - [Lecture 7 SPIFFE Identity and Impersonation Guide](terraform-deployments/05-day7-spiffe-agent-identity/explanation.md): covers SPIFFE IDs, before/after GKE audit logs, Internal LB + PSC production architecture, minimal IAM (`expressUser`, `logWriter`, `metricWriter`), and Kubernetes user impersonation.
 - [Lecture 8 Agent Gateway Guide](terraform-deployments/06-day8-agent-gateway/explanation.md): covers `k8s-investigator-gateway`, least-privilege allow/deny policies, before/after `payment-api` governance walkthrough, and egress binding commands.
+- [Lecture 9 Observability and Governance Guide](terraform-deployments/07-day9-observability/explanation.md): covers traces/logs/metrics, ADK OpenTelemetry auto-instrumentation, Cloud Trace/Logging/Monitoring, budget alerts (`120s` / `50,000` tokens), and governance walkthrough.
+- [Agent Governance Document](docs/governance/AGENT_GOVERNANCE.md): ownership, Gateway policy, Memory Bank boundaries, change review, eval thresholds (`>= 4.2` target, `< 3.0` hard fail), and telemetry access controls.
 - [MCP Server Quickstart](mcp-server/README.md): local execution and GKE deployment instructions.
 
 ## Demo Workload (`payments-app/`)
