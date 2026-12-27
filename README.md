@@ -2,7 +2,7 @@
 
 A strictly read-only Kubernetes log and incident investigation agent built with Python and Google ADK (`google-adk`), scaffolded using `agents-cli`. It inspects live cluster state through validated, read-only `kubectl` commands (locally or over a remote Kubernetes MCP server with SPIFFE Agent Identity and Kubernetes user impersonation), enforces least-privilege tool governance via Agent Gateway, remembers past incidents across sessions via Memory Bank, and produces structured, evidence-backed Root Cause Analysis (RCA) reports in a terminal-aligned table or JSON format.
 
-Built as hands-on practice following Abhishek Veeramalla's free AI Agents course.
+Built as hands-on practice following Abhishek Veeramalla's free AI Agents course (Days 1 to 10 complete).
 
 ## Capabilities
 
@@ -168,6 +168,7 @@ agents-cli eval run \
 
 ## Documentation and Deployment Guides
 
+- [Complete Course Recap (Days 1 to 10)](docs/COURSE_RECAP.md): end-to-end Four Pillars architecture, day-by-day summary, and final project scorecard.
 - [Lecture 5 Terraform Guide](terraform-deployments/explanation.md): covers `01-agent-runtime/`, `02-cloud-run-vpc/`, and `03-gke-private/` with full IAM breakdowns, run commands, and cleanup steps.
 - [Lecture 6 MCP and Memory Bank Guide](terraform-deployments/04-day6-mcp-and-memory-bank/explanation.md): covers remote Kubernetes MCP server setup, real-life Day 1 to Day 2 Memory Bank walkthrough, `memory_config.py`, and security hardening.
 - [Lecture 7 SPIFFE Identity and Impersonation Guide](terraform-deployments/05-day7-spiffe-agent-identity/explanation.md): covers SPIFFE IDs, before/after GKE audit logs, Internal LB + PSC production architecture, minimal IAM (`expressUser`, `logWriter`, `metricWriter`), and Kubernetes user impersonation.
